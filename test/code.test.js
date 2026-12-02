@@ -132,3 +132,12 @@ test('credential files and folders are never listed', async () => {
   assert.equal(isSecret('.gitignore', false), false);
   fs.rmSync(dir, { recursive: true });
 });
+
+// A grid row sized by its content would grow to the whole file, and the
+// viewer would have nothing to scroll (checked in Chromium when fixed).
+test('viewer panes are height-bound so long files scroll', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+  assert.match(css, /\.cib-panes \{[^}]*grid-template-rows: minmax\(0, 1fr\)/);
+  assert.match(css, /\.cib-preview \{[^}]*min-height: 0[^}]*overflow: hidden/);
+  assert.match(css, /\.view-content\.cib-view > \.cib-preview \{ flex: 1; \}/);
+});
