@@ -97,10 +97,11 @@ test('switching to the editor fills it and remembers the mode', async () => {
   assert.ok(view.modeButtons[0].button.classList.contains('is-active'));
 });
 
-test('a format without a viewer opens as a plain editor', async () => {
+test('a text file opens in the code viewer, with the editor one click away', async () => {
   const view = await open(setup('text'), 'a.txt');
-  assert.equal(view.panes.dataset.mode, 'source');
-  assert.ok(view.toolbar.classList.contains('is-hidden'));
+  assert.equal(view.panes.dataset.mode, 'preview');
+  assert.ok(!view.toolbar.classList.contains('is-hidden'));
+  click(view, 'Editor');
   assert.equal(view.editor.value, 'text');
 });
 
@@ -177,6 +178,7 @@ test('reopening with another format remounts the viewer', async () => {
 test('editor selection reports text and 1-based lines', async () => {
   const s = setup('one\ntwo\nthree', {});
   const view = await open(s, 'a.txt');
+  click(view, 'Editor');
   view.editor.setSelectionRange(4, 9);
   view.editor.dispatchEvent(new window.Event('select'));
   assert.deepEqual(s.selections.at(-1), ['a.txt', 'two\nt', 2, 3]);

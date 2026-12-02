@@ -31,7 +31,9 @@ Then run `claude` in a terminal, type `/ide` and pick **Obsidian**.
 - CSV and TSV: a table; the separator (`,`, `;`, tab) is detected.
 - Mermaid (`.mmd`, `.mermaid`): the diagram, drawn by Obsidian's own Mermaid.
 - Safetensors: header, metadata and tensor list, without loading the weights.
-- SQL, JSONC, XML, TXT, LOG, INI, CFG, CONF, Python, shell scripts, Terraform, `.mk` and files without extension (`Makefile`, `Dockerfile`): an editor tab inside Obsidian instead of the system default app.
+- Word (`.docx`): pages rendered by docx-preview inside a sandboxed frame, with zoom (buttons, Ctrl + wheel, Ctrl + `=`/`-`/`0`, fit width) that keeps both scrollbars. The selection reaches Claude with its page range. Legacy `.doc` is not supported.
+- Code and config: SQL, JSONC, XML, TXT, LOG, INI, CFG, CONF, Python, shell, Terraform, `.mk`, `.lock` and files without extension (`Makefile`, `Dockerfile`). **Viewer** shows the file highlighted by Obsidian's Prism with line numbers, and a selection there reaches Claude with its line range; **Editor** edits it.
+- Hidden files (`.gitignore`, `.env.example`, `.gitlab-ci.yml`), which Obsidian does not index: command **Open hidden file** lists them from disk and opens one read-only with the same highlighting. Credential files are never listed: `.env` and `.env.*` (except `.example`, `.sample`, `.template`, `.dist`), `.netrc`, `.npmrc`, `.pypirc`, `.pgpass`, `.git-credentials`, `.htpasswd` and the folders `.ssh`, `.aws`, `.gnupg`, `.kube`, `.docker`, `.azure`, `.gcloud`. Tool folders (`.git`, `.obsidian`, `.stversions`, `node_modules`, `.venv`, caches) are skipped.
 
 If another plugin already owns an extension, use **Open in Claude IDE Bridge** from the file menu.
 
@@ -73,7 +75,7 @@ The plugin shares a process with Obsidian, so large files are handled with care.
 - A text file over 32 MB opens as its first 256 KB, read-only, and is never written back.
 - Viewers parse up to 16 MB of text, YAML up to 4 MB. Larger files stay in the Editor.
 - Trees, tables and long JSON arrays show pages, and the rest loads on request.
-- Binary formats read only the bytes they need.
+- Binary formats read only the bytes they need. A Word file is read whole, up to 64 MB.
 - A review page embeds its data: sources over 8 MB are refused, and CSV, TSV and JSONL are sampled to their first 20 rows.
 
 ## Develop

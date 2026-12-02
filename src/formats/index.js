@@ -19,6 +19,7 @@ const FORMATS = [
   require('./csv'),
   require('./mermaid'),
   require('./safetensors'),
+  require('./docx'),
   require('./plain-text'),
 ];
 

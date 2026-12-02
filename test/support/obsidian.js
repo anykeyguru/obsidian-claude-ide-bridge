@@ -105,6 +105,26 @@ class TextFileView extends FileView {
   }
 }
 
+class ItemView extends View {
+  async setState(state) { this.state = state; }
+}
+
+class FuzzySuggestModal {
+  constructor(app) { this.app = app; FuzzySuggestModal.last = this; }
+
+  setPlaceholder(text) { this.placeholder = text; }
+
+  open() { this.opened = true; }
+}
+
+// Wraps every word in a token span, enough to check how lines are cut.
+const prism = {
+  languages: { python: {} },
+  highlight: (text) => text.replace(/[&<>]/g, (c) => `&#${c.charCodeAt(0)};`)
+    .replace(/"[^"]*"/g, (m) => `<span class="token string">${m}</span>`),
+};
+const loadPrism = async () => prism;
+
 class Notice {
   constructor(message) { Notice.shown.push(message); }
 }
@@ -148,5 +168,6 @@ const mermaid = { render: async (id, text) => ({ svg: `<svg data-source="${text}
 const loadMermaid = async () => mermaid;
 
 module.exports = {
-  Plugin, FileView, TextFileView, Notice, FileSystemAdapter, TFile, debounce, loadMermaid, mermaid,
+  Plugin, FileView, TextFileView, ItemView, FuzzySuggestModal, Notice, FileSystemAdapter, TFile, debounce,
+  loadMermaid, mermaid, loadPrism, prism,
 };

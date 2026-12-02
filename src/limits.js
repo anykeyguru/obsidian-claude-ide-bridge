@@ -10,6 +10,10 @@ module.exports = {
   PREVIEW_LIMIT_CHARS: 16 * 1024 * 1024,
   TREE_PAGE_ITEMS: 500,
   TABLE_PAGE_ROWS: 1000,
+  // A Word file is read whole and handed to the viewer frame.
+  MAX_DOCX_BYTES: 64 * 1024 * 1024,
+  // The hidden-file picker stops listing here.
+  MAX_HIDDEN_FILES: 5000,
   // A review page embeds its data, so the source stays small and samples of
   // rows stand in for long tables.
   MAX_REVIEW_SOURCE_BYTES: 8 * 1024 * 1024,

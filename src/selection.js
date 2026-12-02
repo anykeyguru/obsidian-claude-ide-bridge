@@ -1,12 +1,12 @@
 'use strict';
 
 const { pathToFileURL } = require('url');
-const { TEXT_VIEW, BINARY_VIEW } = require('./view-types');
+const { TEXT_VIEW, BINARY_VIEW, HIDDEN_VIEW } = require('./view-types');
 
 const typeOf = (v) => (v && v.file && v.getViewType ? v.getViewType() : '');
 
 // Views without a Markdown editor, whose selection is tracked separately.
-const isDomView = (v) => [TEXT_VIEW, BINARY_VIEW, 'pdf'].includes(typeOf(v));
+const isDomView = (v) => [TEXT_VIEW, BINARY_VIEW, HIDDEN_VIEW, 'pdf'].includes(typeOf(v));
 const isFileView = (v) => typeOf(v) === 'markdown' || isDomView(v);
 
 // Chromium reports a selection inside a shadow root as collapsed on the host,

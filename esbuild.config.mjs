@@ -30,6 +30,17 @@ const cli = await build({
   outfile: 'build-review.cjs',
 });
 
+// The Word viewer page, inlined into the sandboxed frame as one script.
+const docxFrame = await build({
+  ...shared,
+  banner: undefined,
+  stdin: { contents: "require('./src/formats/docx-frame').boot(window);", resolveDir: '.' },
+  format: 'iife',
+  platform: 'browser',
+  target: 'chrome108',
+  write: false,
+});
+
 await build({
   ...shared,
   entryPoints: ['src/main.js'],
@@ -37,5 +48,8 @@ await build({
   target: 'chrome108',
   external: ['obsidian', 'electron'],
   loader: { '.md': 'text', '.html': 'text' },
-  define: { KIT_BUILD_SCRIPT: JSON.stringify(cli.outputFiles[0].text) },
+  define: {
+    KIT_BUILD_SCRIPT: JSON.stringify(cli.outputFiles[0].text),
+    DOCX_FRAME_SCRIPT: JSON.stringify(docxFrame.outputFiles[0].text),
+  },
 });

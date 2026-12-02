@@ -12,9 +12,9 @@ const { afterEach, beforeEach, test } = require('node:test');
 const obsidian = require('./support/obsidian');
 const ClaudeIdeBridge = require('../src/main');
 const { formatFor } = require('../src/formats');
-const { TEXT_VIEW, BINARY_VIEW } = require('../src/view-types');
+const { TEXT_VIEW, BINARY_VIEW, HIDDEN_VIEW } = require('../src/view-types');
 
-const { FileSystemAdapter, TFile, Notice } = obsidian;
+const { FileSystemAdapter, TFile, Notice, FuzzySuggestModal } = obsidian;
 
 let plugin;
 let vault;
@@ -194,6 +194,17 @@ test('a page reports its selection, and clearing it forgets it', async () => {
   assert.deepEqual(plugin.domSel, { path: 'doc.html', text: 'picked', pageStart: 1, pageEnd: 1 });
   plugin.onPageMessage({ data: { frameSelection: ' ' }, source });
   assert.equal(plugin.domSel, null);
+});
+
+test('a Word page reports the pages of its selection, and bad pages are ignored', async () => {
+  await start();
+  const source = {};
+  const owner = view(BINARY_VIEW, 'a.docx', { format: formatFor('docx'), renderer: { frame: { contentWindow: source } } });
+  plugin.app.leaves.push({ view: owner });
+  plugin.onPageMessage({ data: { frameSelection: 'text', framePages: [2, 3] }, source });
+  assert.deepEqual(plugin.domSel, { path: 'a.docx', text: 'text', pageStart: 2, pageEnd: 3 });
+  plugin.onPageMessage({ data: { frameSelection: 'text', framePages: ['x', -1] }, source });
+  assert.deepEqual(plugin.domSel, { path: 'a.docx', text: 'text', pageStart: 1, pageEnd: 1 });
 });
 
 test('clearing a selection of another file keeps the current one', async () => {
@@ -493,4 +504,17 @@ test('the file menu and the command offer Build review page for sources only', a
   assert.equal(command.checkCallback(true), true);
   command.checkCallback(false);
   assert.deepEqual(built, ['a.sql', 'a.csv']);
+});
+
+test('the hidden-file command lists dotfiles and opens the chosen one in its tab', async () => {
+  fs.writeFileSync(path.join(vault, '.gitignore'), '*.pyc');
+  await start();
+  assert.ok(plugin.views[HIDDEN_VIEW]);
+  await plugin.commands.find((c) => c.id === 'open-hidden-file').callback();
+  const modal = FuzzySuggestModal.last;
+  assert.ok(modal.opened);
+  assert.ok(modal.getItems().includes('.gitignore'));
+  modal.onChooseItem('.gitignore');
+  await settle();
+  assert.deepEqual(handlers.opened, { type: HIDDEN_VIEW, state: { path: '.gitignore' }, active: true });
 });

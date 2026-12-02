@@ -19,7 +19,8 @@ const {
 } = require('./review/build');
 const { FORMATS, formatFor } = require('./formats');
 const { TextFormatView, BinaryFormatView, viewTypeOf } = require('./views');
-const { TEXT_VIEW, BINARY_VIEW } = require('./view-types');
+const { TEXT_VIEW, BINARY_VIEW, HIDDEN_VIEW } = require('./view-types');
+const { listHidden, HiddenFileView, HiddenFileModal } = require('./hidden');
 const { handleMcpMessage } = require('./mcp');
 const { handlePageMessage } = require('./page-bridge');
 const { startIdeServer } = require('./ide-server');
@@ -129,9 +130,28 @@ module.exports = class ClaudeIdeBridge extends Plugin {
     }
   }
 
+  openHidden(vaultPath) {
+    return this.app.workspace.getLeaf('tab').setViewState({ type: HIDDEN_VIEW, state: { path: vaultPath }, active: true });
+  }
+
   registerFileViews() {
     this.registerView(TEXT_VIEW, (leaf) => new TextFormatView(leaf, this));
     this.registerView(BINARY_VIEW, (leaf) => new BinaryFormatView(leaf, this));
+    this.registerView(HIDDEN_VIEW, (leaf) => new HiddenFileView(leaf, this));
+    this.addCommand({
+      id: 'open-hidden-file',
+      name: 'Open hidden file',
+      callback: async () => {
+        const items = await listHidden(this.basePath);
+        new HiddenFileModal(this.app, items, (p) => this.openHidden(p)).open();
+      },
+    });
+    // Obsidian does not index hidden files, but reports their changes as raw events.
+    this.registerEvent(this.app.vault.on('raw', (changed) => {
+      this.app.workspace.getLeavesOfType(HIDDEN_VIEW).forEach((leaf) => {
+        if (leaf.view.file && leaf.view.file.path === changed) leaf.view.show();
+      });
+    }));
     for (const format of FORMATS) {
       for (const extension of format.extensions) {
         // Throws when another plugin already owns the extension; the file
@@ -233,7 +253,9 @@ module.exports = class ClaudeIdeBridge extends Plugin {
     // Pages run with an opaque origin, so their selection cannot be read from
     // here; the injected script reports it instead.
     if (typeof e.data.frameSelection === 'string') {
-      this.setSelection(view.file.path, e.data.frameSelection);
+      const pages = e.data.framePages;
+      const valid = Array.isArray(pages) && pages.length === 2 && pages.every((p) => Number.isInteger(p) && p > 0);
+      this.setSelection(view.file.path, e.data.frameSelection, ...(valid ? pages : []));
       this.schedulePush();
     }
     if (view.format.pageBridge) {
