@@ -21,6 +21,7 @@ const { FORMATS, formatFor } = require('./formats');
 const { TextFormatView, BinaryFormatView, viewTypeOf } = require('./views');
 const { TEXT_VIEW, BINARY_VIEW, HIDDEN_VIEW } = require('./view-types');
 const { listHidden, HiddenFileView, HiddenFileModal } = require('./hidden');
+const { BridgeSettingTab } = require('./settings');
 const { handleMcpMessage } = require('./mcp');
 const { handlePageMessage } = require('./page-bridge');
 const { startIdeServer } = require('./ide-server');
@@ -43,6 +44,7 @@ module.exports = class ClaudeIdeBridge extends Plugin {
     }
     this.settings = { ...DEFAULT_SETTINGS, ...(await this.loadData()) };
     this.registerFileViews();
+    this.addSettingTab(new BridgeSettingTab(this.app, this));
     this.basePath = this.app.vault.adapter.getBasePath();
     this.installKit();
     this.clients = new Set();
@@ -130,11 +132,22 @@ module.exports = class ClaudeIdeBridge extends Plugin {
     }
   }
 
+  // Open tabs of a format follow a default view changed in the settings.
+  refreshModes(formatId) {
+    this.app.workspace.getLeavesOfType(TEXT_VIEW).forEach(({ view }) => {
+      if (!view.format || view.format.id !== formatId) return;
+      view.applyMode();
+      view.syncEditor();
+      view.refresh();
+    });
+  }
+
   openHidden(vaultPath) {
     return this.app.workspace.getLeaf('tab').setViewState({ type: HIDDEN_VIEW, state: { path: vaultPath }, active: true });
   }
 
   registerFileViews() {
+    this.takenExtensions = [];
     this.registerView(TEXT_VIEW, (leaf) => new TextFormatView(leaf, this));
     this.registerView(BINARY_VIEW, (leaf) => new BinaryFormatView(leaf, this));
     this.registerView(HIDDEN_VIEW, (leaf) => new HiddenFileView(leaf, this));
@@ -159,6 +172,7 @@ module.exports = class ClaudeIdeBridge extends Plugin {
         try {
           this.registerExtensions([extension], viewTypeOf(format));
         } catch (e) {
+          this.takenExtensions.push(extension);
           console.warn(`[claude-ide-bridge] .${extension} is handled by another plugin`);
         }
       }

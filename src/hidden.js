@@ -21,7 +21,8 @@ const SKIP = new Set([
 // and their text never reaches Claude through the selection.
 const SECRET_DIRS = new Set(['.ssh', '.aws', '.gnupg', '.kube', '.docker', '.azure', '.gcloud']);
 const SECRET_FILES = new Set(['.netrc', '.npmrc', '.pypirc', '.pgpass', '.git-credentials', '.htpasswd']);
-const SAFE_ENV = /^\.env\.(example|sample|template|dist)$/i;
+const SAFE_ENV_SUFFIXES = ['example', 'sample', 'template', 'dist'];
+const SAFE_ENV = new RegExp(`^\\.env\\.(${SAFE_ENV_SUFFIXES.join('|')})$`, 'i');
 const isSecret = (name, isDir) => {
   if (isDir) return SECRET_DIRS.has(name);
   const lower = name.toLowerCase();
@@ -135,4 +136,6 @@ class HiddenFileModal extends FuzzySuggestModal {
   onChooseItem(item) { this.onChoose(item); }
 }
 
-module.exports = { listHidden, pseudoFile, isSecret, HiddenFileView, HiddenFileModal };
+module.exports = {
+  listHidden, pseudoFile, isSecret, SECRET_DIRS, SECRET_FILES, SAFE_ENV_SUFFIXES, HiddenFileView, HiddenFileModal,
+};

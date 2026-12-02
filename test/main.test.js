@@ -518,3 +518,60 @@ test('the hidden-file command lists dotfiles and opens the chosen one in its tab
   await settle();
   assert.deepEqual(handlers.opened, { type: HIDDEN_VIEW, state: { path: '.gitignore' }, active: true });
 });
+
+function settingsRows() {
+  plugin.settingTab.display();
+  return [...plugin.settingTab.containerEl.querySelectorAll('.setting-item')].map((row) => ({
+    row,
+    name: row.querySelector('.setting-item-name').textContent,
+    desc: row.querySelector('.setting-item-description').textContent,
+    select: row.querySelector('select'),
+  }));
+}
+
+test('the settings page shows the connection, default views, taken extensions and the hidden-file guard', async () => {
+  await start();
+  const rows = settingsRows();
+  const named = (name) => rows.find((r) => r.name === name);
+  assert.match(named('Claude Code').desc, new RegExp(`Listening on 127\\.0\\.0\\.1:${plugin.port}`));
+  plugin.clients.add({});
+  assert.match(settingsRows().find((r) => r.name === 'Claude Code').desc, /1 session connected/);
+  plugin.clients.clear();
+
+  const code = named('Code and text');
+  assert.match(code.desc, /\.py, .*no extension/);
+  assert.equal(code.select.value, 'preview');
+  assert.ok(named('PlantUML').select);
+  assert.equal(named('Word'), undefined); // binary formats have one view only
+
+  const hidden = rows[rows.findIndex((r) => r.name === 'Hidden files') + 1].desc;
+  assert.match(hidden, /\.env and \.env\.\* \(except \.example, \.sample, \.template, \.dist\)/);
+  assert.match(hidden, /\.netrc.*\.ssh.*This list is fixed/);
+});
+
+test('changing a default view saves it and updates open tabs of that format', async () => {
+  const app = makeApp();
+  const calls = [];
+  const fake = (id) => ({ view: { format: { id }, applyMode: () => calls.push(`${id}:apply`), syncEditor: () => {}, refresh: () => calls.push(`${id}:refresh`) } });
+  app.workspace.getLeavesOfType = (type) => (type === TEXT_VIEW ? [fake('plain-text'), fake('json')] : []);
+  await start(app);
+  const code = settingsRows().find((r) => r.name === 'Code and text');
+  code.select.value = 'source';
+  code.select.dispatchEvent(new window.Event('change'));
+  await settle();
+  assert.equal(plugin.settings.modes['plain-text'], 'source');
+  assert.equal(plugin.stored.modes['plain-text'], 'source');
+  assert.deepEqual(calls, ['plain-text:apply', 'plain-text:refresh']);
+});
+
+test('extensions another plugin owns are listed on the settings page', async () => {
+  const app = makeApp();
+  await (async () => {
+    plugin = new ClaudeIdeBridge(app, { version: '1' });
+    plugin.registerExtensions = (exts) => { if (exts[0] === 'docx' || exts[0] === 'puml') throw new Error('taken'); };
+    await plugin.onload();
+  })();
+  assert.deepEqual(plugin.takenExtensions, ['docx', 'puml']);
+  const row = settingsRows().find((r) => /Another plugin opens/.test(r.desc));
+  assert.match(row.desc, /\.docx, \.puml/);
+});

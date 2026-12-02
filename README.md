@@ -44,6 +44,10 @@ Word and PlantUML viewers also run in sandboxed frames, under a Content-Security
 
 HTML pages run in a sandboxed iframe with an opaque origin: their scripts work, but they cannot reach Obsidian or the vault. A page can read and write only its neighbour `<name>.comments.json`, over `postMessage` on the `comments` channel (`ping`, `theme`, `read`, `write`).
 
+## Settings
+
+Settings → **Claude IDE Bridge** shows whether Claude Code is connected and on which port, the default view (Viewer, Editor or Both) of every text format, the extensions another plugin owns, and the fixed list of credential files the hidden-file command never shows. A changed default view applies to open tabs at once.
+
 ## Review pages
 
 **Build review page** in the file menu turns JSON, JSONL, YAML, TOML, CSV, TSV or SQL into `<name>.review.html`: each key is coloured by class, and a click opens a field passport with comments and approval. SQL reads `CREATE TABLE` statements or a list of `name type` lines, and fills the passport with type, nullability, keys, defaults, references and comments.

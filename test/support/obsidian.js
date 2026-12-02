@@ -26,6 +26,8 @@ class Plugin extends Component {
 
   registerView(type, factory) { this.views[type] = factory; }
 
+  addSettingTab(tab) { this.settingTab = tab; }
+
   registerExtensions(extensions, type) {
     for (const e of extensions) {
       if (this.app.taken && this.app.taken.includes(e)) throw new Error(`Attempting to register an existing file extension "${e}"`);
@@ -105,6 +107,42 @@ class TextFileView extends FileView {
   }
 }
 
+class PluginSettingTab {
+  constructor(app, plugin) {
+    this.app = app;
+    this.plugin = plugin;
+    this.containerEl = document.createElement('div');
+    this.containerEl.empty = function empty() { this.replaceChildren(); };
+  }
+}
+
+// One row of a settings page, as plain DOM: name, description, dropdown.
+class Setting {
+  constructor(parent) {
+    this.settingEl = parent.createDiv('setting-item');
+    this.nameEl = this.settingEl.createDiv('setting-item-name');
+    this.descEl = this.settingEl.createDiv('setting-item-description');
+  }
+
+  setName(text) { this.nameEl.textContent = text; return this; }
+
+  setDesc(text) { this.descEl.textContent = text; return this; }
+
+  setHeading() { this.settingEl.classList.add('setting-item-heading'); return this; }
+
+  addDropdown(cb) {
+    const select = this.settingEl.createEl('select');
+    const dropdown = {
+      selectEl: select,
+      addOption(value, label) { select.createEl('option', { text: label, attr: { value } }); return dropdown; },
+      setValue(value) { select.value = value; return dropdown; },
+      onChange(fn) { select.addEventListener('change', () => fn(select.value)); return dropdown; },
+    };
+    cb(dropdown);
+    return this;
+  }
+}
+
 class ItemView extends View {
   async setState(state) { this.state = state; }
 }
@@ -168,6 +206,6 @@ const mermaid = { render: async (id, text) => ({ svg: `<svg data-source="${text}
 const loadMermaid = async () => mermaid;
 
 module.exports = {
-  Plugin, FileView, TextFileView, ItemView, FuzzySuggestModal, Notice, FileSystemAdapter, TFile, debounce,
+  Plugin, FileView, TextFileView, ItemView, FuzzySuggestModal, PluginSettingTab, Setting, Notice, FileSystemAdapter, TFile, debounce,
   loadMermaid, mermaid, loadPrism, prism,
 };
