@@ -20,6 +20,9 @@ const FORMATS = [
   require('./mermaid'),
   require('./safetensors'),
   require('./docx'),
+  require('./xlsx'),
+  require('./zip'),
+  require('./puml'),
   require('./plain-text'),
 ];
 

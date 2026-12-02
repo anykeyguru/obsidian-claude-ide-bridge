@@ -1,17 +1,26 @@
 'use strict';
 
-// The Word viewer page. It runs inside the sandboxed frame, never in
-// Obsidian's window: docx-preview builds markup from the document's XML (and
-// writes some of it with innerHTML), so a crafted file must only ever reach an
-// opaque-origin page. Bundled into a single inline script at build time.
-
-const { renderAsync } = require('docx-preview');
+// The page inside a sandboxed viewer frame: a zoom toolbar, a scrolling
+// viewport and the format's renderer. It runs with an opaque origin and a
+// Content-Security-Policy that blocks every request, never in Obsidian's
+// window: renderers build markup from file content, and a crafted file must
+// only ever reach this page. Bundled per format into one inline script.
 
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 4;
 const ZOOM_STEP = 0.1;
 const SELECTION_DELAY_MS = 100;
 const FIT_MARGIN_PX = 40;
+
+const BASE_CSS = `
+html, body { margin: 0; height: 100%; }
+body { display: flex; flex-direction: column; background: #6b6b6b; font: 13px system-ui, sans-serif; }
+.bar { display: flex; align-items: center; gap: 4px; padding: 6px 8px; background: #2b2b2b; color: #ddd; }
+.bar button { font: inherit; padding: 2px 8px; }
+.level { min-width: 48px; text-align: center; }
+.viewport { flex: 1; min-height: 0; overflow: auto; }
+.content { width: max-content; min-width: 100%; }
+`;
 
 const clampZoom = (z) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(z * 100) / 100));
 
@@ -27,7 +36,9 @@ function pagesOf(sel) {
   return [Math.min(a, b), Math.max(a, b)];
 }
 
-function viewer(doc, post) {
+// `render(content, el, doc)` fills `el`; pages it marks with data-page-number
+// are what "Fit width" measures and what selections are reported against.
+function viewer(doc, post, render) {
   const bar = doc.body.appendChild(doc.createElement('div'));
   bar.className = 'bar';
   const button = (text, title, onClick) => {
@@ -94,32 +105,34 @@ function viewer(doc, post) {
     get zoom() { return zoom; },
     setZoom,
     fitWidth,
-    async render(bytes) {
+    async render(data) {
+      const { scrollTop, scrollLeft } = viewport;
       content.replaceChildren();
-      await renderAsync(bytes, content, doc.head, {
-        className: 'docx',
-        inWrapper: true,
-        ignoreLastRenderedPageBreak: true,
-        renderAltChunks: false,
-      });
-      content.querySelectorAll('section.docx').forEach((page, i) => page.setAttribute('data-page-number', String(i + 1)));
+      await render(data, content, doc);
+      viewport.scrollTop = scrollTop;
+      viewport.scrollLeft = scrollLeft;
     },
   };
 }
 
-// Entry point inside the frame: wait for the bytes from the plugin, render,
-// report the outcome.
-function boot(win) {
+// Entry point inside the frame: announce readiness, render each content the
+// plugin sends (text or bytes), answer with the request's number.
+function boot(win, render, css = '') {
+  const style = win.document.head.appendChild(win.document.createElement('style'));
+  style.textContent = BASE_CSS + css;
   const post = (m) => win.parent.postMessage(m, '*');
-  const view = viewer(win.document, post);
+  const view = viewer(win.document, post, render);
   win.addEventListener('message', (e) => {
-    if (e.source !== win.parent || !e.data || !ArrayBuffer.isView(e.data.docx)) return;
-    view.render(e.data.docx).then(
-      () => post({ docxRendered: true }),
-      (err) => post({ docxError: String((err && err.message) || err) }),
+    const data = e.data;
+    if (e.source !== win.parent || !data || typeof data.frameRender !== 'number') return;
+    const content = data.content;
+    if (typeof content !== 'string' && !ArrayBuffer.isView(content)) return;
+    view.render(content).then(
+      () => post({ frameDone: data.frameRender }),
+      (err) => post({ frameDone: data.frameRender, error: String((err && err.message) || err) }),
     );
   });
-  post({ docxReady: true });
+  post({ frameReady: true });
 }
 
 module.exports = { viewer, boot, pagesOf, clampZoom };

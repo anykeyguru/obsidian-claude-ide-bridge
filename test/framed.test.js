@@ -12,8 +12,9 @@ const { test } = require('node:test');
 const JSZip = require('jszip');
 
 const { formatFor } = require('../src/formats');
-const docx = require('../src/formats/docx');
-const { viewer, boot, pagesOf, clampZoom } = require('../src/formats/docx-frame');
+const { mountFramed, framePage, CSP } = require('../src/formats/framed');
+const { viewer, boot, pagesOf, clampZoom } = require('../src/frames/shell');
+const docxFrame = require('../src/frames/docx');
 const { MAX_DOCX_BYTES } = require('../src/limits');
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -32,75 +33,104 @@ async function makeDocx(...paragraphs) {
   return zip.generateAsync({ type: 'uint8array' });
 }
 
-function freshDoc() {
-  const doc = document.implementation.createHTMLDocument('frame');
-  return doc;
+const freshDoc = () => document.implementation.createHTMLDocument('frame');
+const readerOf = (bytes, size = bytes.length) => ({ size: async () => size, read: async () => bytes });
+const noRender = async () => {};
+
+function mounted(id = 'docx', max = MAX_DOCX_BYTES) {
+  const host = document.body.appendChild(document.createElement('div'));
+  const renderer = mountFramed(host, id, max);
+  const win = renderer.frame.contentWindow;
+  const sent = [];
+  win.postMessage = (m) => sent.push(m);
+  const from = (data, source = win) => window.dispatchEvent(new window.MessageEvent('message', { data, source }));
+  return { host, renderer, sent, from };
 }
 
-const readerOf = (bytes, size = bytes.length) => ({ size: async () => size, read: async () => bytes });
-
-test('docx opens in the binary view', () => {
-  const f = formatFor('DOCX');
-  assert.equal(f.id, 'docx');
-  assert.equal(f.binary, true);
+test('docx and puml use framed viewers; docx is binary, puml is text', () => {
+  assert.equal(formatFor('DOCX').binary, true);
+  assert.equal(formatFor('puml').binary, undefined);
+  assert.equal(formatFor('plantuml').id, 'puml');
 });
 
 test('the viewer frame runs scripts without the same origin', () => {
-  const host = document.body.appendChild(document.createElement('div'));
-  const { frame } = docx.mount(host);
-  assert.equal(frame.getAttribute('sandbox'), 'allow-scripts');
+  const { host, renderer } = mounted();
+  assert.equal(renderer.frame.getAttribute('sandbox'), 'allow-scripts');
   host.remove();
 });
 
-test('the inline viewer script cannot be closed by its own content', () => {
-  global.DOCX_FRAME_SCRIPT = 'var s = "</script><b>";';
+test('the frame page forbids every request and cannot be closed by its own script', () => {
+  global.FRAME_SCRIPTS = { docx: 'var s = "</script><b>";' };
   try {
-    const page = docx.framePage();
+    const page = framePage('docx');
+    assert.ok(page.includes(`content="${CSP}"`));
+    assert.match(CSP, /default-src 'none'/);
+    assert.doesNotMatch(CSP, /https?:|connect-src|\*/);
     assert.equal(page.match(/<\/script/g).length, 1);
     assert.ok(page.includes('<\\/script><b>'));
   } finally {
-    delete global.DOCX_FRAME_SCRIPT;
+    delete global.FRAME_SCRIPTS;
   }
 });
 
 test('a file over the limit is refused before it is read', async () => {
-  const host = document.body.appendChild(document.createElement('div'));
-  const renderer = docx.mount(host);
+  const { host, renderer } = mounted();
   const reader = { size: async () => MAX_DOCX_BYTES + 1, read: async () => assert.fail('must not read') };
   await assert.rejects(renderer.update(reader, null, () => true), /over the 64 MB limit/);
   host.remove();
 });
 
-test('the bytes go to the frame once it is ready, and its outcome ends the update', async () => {
-  const host = document.body.appendChild(document.createElement('div'));
-  const renderer = docx.mount(host);
-  const win = renderer.frame.contentWindow;
-  const sent = [];
-  win.postMessage = (m) => sent.push(m);
-  const from = (data, source = win) => window.dispatchEvent(new window.MessageEvent('message', { data, source }));
+test('content goes to the frame once it is ready; the page loads only once', async () => {
+  const { host, renderer, sent, from } = mounted();
   const bytes = new Uint8Array([1, 2, 3]);
-
   let done = false;
-  const ok = renderer.update(readerOf(bytes), null, () => true).then(() => { done = true; });
+  const first = renderer.update(readerOf(bytes), null, () => true).then(() => { done = true; });
   await settle();
-  from({ docxRendered: true }, {}); // a stranger
-  from({ docxReady: true });
-  assert.deepEqual(sent, [{ docx: bytes }]);
+  const page = renderer.frame.getAttribute('srcdoc');
+  from({ frameDone: 1 }, {}); // a stranger
+  from({ frameReady: true });
   await settle();
+  assert.deepEqual(sent, [{ frameRender: 1, content: bytes }]);
   assert.equal(done, false);
-  from({ docxRendered: true });
-  await ok;
+  from({ frameDone: 1 });
+  await first;
 
-  const failed = renderer.update(readerOf(bytes), null, () => true);
+  const second = renderer.update(readerOf(bytes), null, () => true);
   await settle();
-  from({ docxError: 'broken file' });
-  await assert.rejects(failed, /broken file/);
+  assert.equal(sent.at(-1).frameRender, 2);
+  from({ frameDone: 2, error: 'broken file' });
+  await assert.rejects(second, /broken file/);
+  assert.equal(renderer.frame.getAttribute('srcdoc'), page);
   host.remove();
 });
 
-test('the viewer renders pages, numbers them and keeps the text selectable', async () => {
+test('text content is sent as it is', async () => {
+  const { host, renderer, sent, from } = mounted('puml', Infinity);
+  const run = renderer.update('@startuml\nA -> B\n@enduml', null, () => true);
+  await settle();
+  from({ frameReady: true });
+  await settle();
+  assert.equal(sent[0].content, '@startuml\nA -> B\n@enduml');
+  from({ frameDone: 1 });
+  await run;
+  host.remove();
+});
+
+test('an overtaken update sends nothing', async () => {
+  const { host, renderer, sent, from } = mounted('puml', Infinity);
+  let current = true;
+  const run = renderer.update('x', null, () => current);
+  await settle();
+  current = false;
+  from({ frameReady: true });
+  await run;
+  assert.deepEqual(sent, []);
+  host.remove();
+});
+
+test('docx pages are rendered and numbered', async () => {
   const doc = freshDoc();
-  const v = viewer(doc, () => {});
+  const v = viewer(doc, () => {}, docxFrame.render);
   await v.render(await makeDocx('Hello', 'World'));
   const pages = doc.querySelectorAll('section.docx');
   assert.equal(pages.length, 1);
@@ -110,7 +140,7 @@ test('the viewer renders pages, numbers them and keeps the text selectable', asy
 
 test('zoom is laid out with CSS zoom and stays within bounds', () => {
   const doc = freshDoc();
-  const v = viewer(doc, () => {});
+  const v = viewer(doc, () => {}, noRender);
   const content = doc.querySelector('.content');
   const level = doc.querySelector('.level');
   const [out, inc, reset] = doc.querySelectorAll('button');
@@ -127,7 +157,7 @@ test('zoom is laid out with CSS zoom and stays within bounds', () => {
 
 test('ctrl + wheel zooms, a plain wheel scrolls', () => {
   const doc = freshDoc();
-  const v = viewer(doc, () => {});
+  const v = viewer(doc, () => {}, noRender);
   const viewport = doc.querySelector('.viewport');
   const wheel = (init) => viewport.dispatchEvent(new window.WheelEvent('wheel', { cancelable: true, ...init }));
   wheel({ deltaY: -1 });
@@ -136,7 +166,7 @@ test('ctrl + wheel zooms, a plain wheel scrolls', () => {
   assert.equal(v.zoom, 1.1);
 });
 
-test('a selection is reported with the pages it spans', async () => {
+test('a selection is reported with the pages it spans', () => {
   const doc = freshDoc();
   doc.body.innerHTML = '<section data-page-number="2"><p id="a">one</p></section><section data-page-number="4"><p id="b">two</p></section>';
   const sel = { anchorNode: doc.getElementById('b').firstChild, focusNode: doc.getElementById('a') };
@@ -144,21 +174,22 @@ test('a selection is reported with the pages it spans', async () => {
   assert.deepEqual(pagesOf({ anchorNode: doc.body, focusNode: null }), [1, 1]);
 });
 
-test('the frame announces itself, renders what its parent sends and ignores others', async () => {
+test('the frame announces itself, styles itself, renders what its parent sends and ignores others', async () => {
   const doc = freshDoc();
   const posted = [];
   const listeners = [];
   const parent = { postMessage: (m) => posted.push(m) };
   const win = { document: doc, parent, addEventListener: (_, fn) => listeners.push(fn) };
-  boot(win);
-  assert.deepEqual(posted, [{ docxReady: true }]);
-  const bytes = await makeDocx('Hi');
-  listeners[0]({ source: {}, data: { docx: bytes } });
-  listeners[0]({ source: parent, data: { docx: 'not bytes' } });
-  listeners[0]({ source: parent, data: { docx: bytes } });
-  for (let i = 0; i < 50 && posted.length < 2; i += 1) await settle();
-  assert.deepEqual(posted.slice(1), [{ docxRendered: true }]);
-  listeners[0]({ source: parent, data: { docx: new Uint8Array([1]) } });
-  for (let i = 0; i < 50 && posted.length < 3; i += 1) await settle();
-  assert.equal(typeof posted[2].docxError, 'string');
+  const seen = [];
+  boot(win, async (content) => { if (content === 'bad') throw new Error('nope'); seen.push(content); }, '.x{}');
+  assert.match(doc.head.querySelector('style').textContent, /\.viewport.*\.x\{\}/s);
+  assert.deepEqual(posted, [{ frameReady: true }]);
+  listeners[0]({ source: {}, data: { frameRender: 1, content: 'a' } });
+  listeners[0]({ source: parent, data: { frameRender: 2, content: { not: 'content' } } });
+  listeners[0]({ source: parent, data: { frameRender: 3, content: 'b' } });
+  listeners[0]({ source: parent, data: { frameRender: 4, content: new Uint8Array([1]) } });
+  listeners[0]({ source: parent, data: { frameRender: 5, content: 'bad' } });
+  for (let i = 0; i < 20 && posted.length < 4; i += 1) await settle();
+  assert.deepEqual(seen.map(String), ['b', '1']);
+  assert.deepEqual(posted.slice(1), [{ frameDone: 3 }, { frameDone: 4 }, { frameDone: 5, error: 'nope' }]);
 });

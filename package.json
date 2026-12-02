@@ -13,6 +13,7 @@
   "dependencies": {
     "docx-preview": "0.3.7",
     "jszip": "3.10.1",
+    "puml-canvas-js": "0.10.0",
     "smol-toml": "1.9.1",
     "yaml": "2.9.1"
   }

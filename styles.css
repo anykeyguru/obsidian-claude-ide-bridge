@@ -40,3 +40,9 @@
 .cib-code .token.operator, .cib-code .token.entity { color: var(--code-operator); }
 .cib-code .token.punctuation { color: var(--code-punctuation); }
 .cib-code .token.tag, .cib-code .token.selector, .cib-code .token.builtin, .cib-code .token.decorator { color: var(--code-tag); }
+.cib-workbook { display: flex; flex-direction: column; height: 100%; }
+.cib-workbook .cib-table { flex: 1; min-height: 0; }
+.cib-sheet-tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--background-modifier-border); }
+.cib-sheet-tabs:empty { display: none; }
+.cib-sheet-tabs button.is-active { background: var(--interactive-accent); color: var(--text-on-accent); }
+.cib-table tbody th { position: sticky; left: 0; background: var(--background-secondary); color: var(--text-muted); text-align: right; }

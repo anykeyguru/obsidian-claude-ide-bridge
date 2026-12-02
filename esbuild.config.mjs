@@ -30,16 +30,25 @@ const cli = await build({
   outfile: 'build-review.cjs',
 });
 
-// The Word viewer page, inlined into the sandboxed frame as one script.
-const docxFrame = await build({
-  ...shared,
-  banner: undefined,
-  stdin: { contents: "require('./src/formats/docx-frame').boot(window);", resolveDir: '.' },
-  format: 'iife',
-  platform: 'browser',
-  target: 'chrome108',
-  write: false,
-});
+// Viewer pages for sandboxed frames, one inline script per format. Their
+// libraries' notices are in main.js's banner, which holds every dependency.
+const FRAMES = { docx: 'docx.js', puml: 'puml.mjs' };
+const frameScripts = {};
+for (const [id, file] of Object.entries(FRAMES)) {
+  const out = await build({
+    ...shared,
+    banner: undefined,
+    stdin: {
+      contents: `import * as f from './src/frames/${file}'; import { boot } from './src/frames/shell.js'; boot(window, f.render, f.CSS);`,
+      resolveDir: '.',
+    },
+    format: 'iife',
+    platform: 'browser',
+    target: 'chrome108',
+    write: false,
+  });
+  frameScripts[id] = out.outputFiles[0].text;
+}
 
 await build({
   ...shared,
@@ -50,6 +59,6 @@ await build({
   loader: { '.md': 'text', '.html': 'text' },
   define: {
     KIT_BUILD_SCRIPT: JSON.stringify(cli.outputFiles[0].text),
-    DOCX_FRAME_SCRIPT: JSON.stringify(docxFrame.outputFiles[0].text),
+    FRAME_SCRIPTS: JSON.stringify(frameScripts),
   },
 });
