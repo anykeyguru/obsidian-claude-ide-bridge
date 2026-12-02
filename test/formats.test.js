@@ -39,6 +39,10 @@ test('extension lookup ignores case and rejects unknown types', () => {
   assert.equal(formatFor('nope'), null);
 });
 
+test('code files and files without extension open as plain text', () => {
+  for (const ext of ['py', 'sh', 'mk', '']) assert.equal(formatFor(ext).id, 'plain-text');
+});
+
 test('safetensors header separates metadata from tensors', async () => {
   const tensor = { dtype: 'F32', shape: [2, 2], data_offsets: [0, 16] };
   const file = safetensors({ __metadata__: { format: 'pt' }, weight: tensor });

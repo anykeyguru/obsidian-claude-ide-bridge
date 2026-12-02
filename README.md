@@ -31,7 +31,7 @@ Then run `claude` in a terminal, type `/ide` and pick **Obsidian**.
 - CSV and TSV: a table; the separator (`,`, `;`, tab) is detected.
 - Mermaid (`.mmd`, `.mermaid`): the diagram, drawn by Obsidian's own Mermaid.
 - Safetensors: header, metadata and tensor list, without loading the weights.
-- SQL, JSONC, XML, TXT, LOG and INI: an editor tab inside Obsidian instead of the system default app.
+- SQL, JSONC, XML, TXT, LOG, INI, CFG, CONF, Python, shell scripts, Terraform, `.mk` and files without extension (`Makefile`, `Dockerfile`): an editor tab inside Obsidian instead of the system default app.
 
 If another plugin already owns an extension, use **Open in Claude IDE Bridge** from the file menu.
 
