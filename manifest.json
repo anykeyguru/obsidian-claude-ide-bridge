@@ -1,9 +1,9 @@
 {
   "id": "claude-ide-bridge",
   "name": "Claude IDE Bridge",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "minAppVersion": "1.4.0",
-  "description": "Connects the Claude Code CLI to your vault via /ide, with HTML and JSON viewers and a text editor for config files.",
+  "description": "Connects the Claude Code CLI to your vault via /ide, and opens code, data, Word, Excel, PlantUML and archives inside Obsidian.",
   "author": "emuslimov",
   "isDesktopOnly": true
 }
